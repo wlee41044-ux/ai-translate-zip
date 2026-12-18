@@ -6,6 +6,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "릴리스 태그 (예 v0.1.4). 비우면 릴리스 안 만듦"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -27,8 +32,14 @@ jobs:
       - name: 버전 정하기
         run: |
           echo "VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          if [[ -n "${{ github.event.inputs.release }}" ]]; then
+            T="${{ github.event.inputs.release }}"
+            echo "VERSION_NAME=${T#v}" >> "$GITHUB_ENV"
+            echo "RELEASE_TAG=$T" >> "$GITHUB_ENV"
+            echo "IS_RELEASE=true" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            echo "RELEASE_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
             echo "IS_RELEASE=true" >> "$GITHUB_ENV"
           else
             echo "VERSION_NAME=0.1.${{ github.run_number }}-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
@@ -62,5 +73,7 @@ jobs:
         if: env.IS_RELEASE == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
           files: dist/*.apk
           body: "아래 `.apk` 를 휴대폰에서 받아 설치하세요. 기존 앱 위에 덮어 설치됩니다."
