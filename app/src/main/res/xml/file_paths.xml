@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 만든 ZIP·시트, 번역본 묶음 -->
+    <files-path name="books" path="books/" />
+    <cache-path name="share" path="share/" />
+</paths>
