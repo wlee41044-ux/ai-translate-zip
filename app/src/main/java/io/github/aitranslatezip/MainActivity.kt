@@ -1,6 +1,10 @@
 package io.github.aitranslatezip
 
+import android.content.Context
 import android.content.Intent
+import android.provider.MediaStore
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.material3.AlertDialog
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -96,6 +100,15 @@ private fun Main(shared: List<Uri>, onSharedTaken: () -> Unit) {
         val uris = data.clipData?.let { c -> (0 until c.itemCount).mapNotNull { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
         if (uris.isNotEmpty()) make(uris)
     }
+    var choosing by remember { mutableStateOf(false) }
+    // 갤러리 앱을 못 찾으면 안드로이드 사진 고르기
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, MediaStore.getPickImagesMaxLimit()))) {
+        if (it.isNotEmpty()) make(it)
+    }
+    fun launch(i: Intent?, fallback: () -> Unit) {
+        if (i == null) return fallback()
+        try { pick.launch(i) } catch (e: android.content.ActivityNotFoundException) { fallback() }
+    }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val z = made?.zip
         if (uri != null && z != null) scope.launch {
@@ -105,6 +118,24 @@ private fun Main(shared: List<Uri>, onSharedTaken: () -> Unit) {
             Toast.makeText(ctx, if (ok) "저장했어요" else "저장하지 못했어요", Toast.LENGTH_SHORT).show()
         }
     }
+
+    if (choosing) AlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text("사진 가져올 곳") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = {
+                    choosing = false
+                    launch(Pickers.gallery(ctx)) { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("갤러리", style = MaterialTheme.typography.titleMedium) }
+                Button(onClick = {
+                    choosing = false
+                    launch(Pickers.files(ctx, mine = true)) { launch(Pickers.files(ctx, mine = false)) {} }
+                }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("내 파일", style = MaterialTheme.typography.titleMedium) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { choosing = false }) { Text("취소") } },
+    )
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
@@ -130,12 +161,7 @@ private fun Main(shared: List<Uri>, onSharedTaken: () -> Unit) {
                 }
                 TextButton(onClick = { made = null }, modifier = Modifier.padding(top = 10.dp)) { Text("다른 사진 가져오기") }
             }
-            else -> Button(onClick = {
-                val get = Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
-                    .addCategory(Intent.CATEGORY_OPENABLE)
-                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                pick.launch(Intent.createChooser(get, "사진 가져올 앱"))
-            }, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+            else -> Button(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth().height(64.dp)) {
                 Text("사진 가져오기", style = MaterialTheme.typography.titleLarge)
             }
         }
@@ -143,3 +169,27 @@ private fun Main(shared: List<Uri>, onSharedTaken: () -> Unit) {
 }
 
 private fun size(n: Long) = if (n >= 1L shl 20) "%.1fMB".format(n / (1L shl 20).toDouble()) else "${n / 1024}KB"
+
+/** 갤러리 앱 / 내 파일 앱으로 사진 여러 장 고르기 */
+private object Pickers {
+    private val GALLERIES = listOf("com.sec.android.gallery3d", "com.google.android.apps.photos", "com.miui.gallery", "com.coloros.gallery3d", "com.oneplus.gallery", "com.android.gallery3d")
+    private val FILES = listOf("com.sec.android.app.myfiles", "com.mi.android.globalFileexplorer", "com.google.android.apps.nbu.files")
+
+    /** 폰의 갤러리 앱 (삼성 갤러리 우선). 없으면 null */
+    fun gallery(ctx: Context): Intent? {
+        val base = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        val pkgs = ctx.packageManager.queryIntentActivities(base, 0).map { it.activityInfo.packageName }
+        val pkg = GALLERIES.firstOrNull { it in pkgs } ?: pkgs.firstOrNull { "gallery" in it || "photos" in it } ?: return null
+        return Intent(base).setPackage(pkg)
+    }
+
+    /** [mine] = 삼성 "내 파일" 같은 파일 앱으로, 아니면 안드로이드 파일 고르기. 사진·ZIP */
+    fun files(ctx: Context, mine: Boolean): Intent? {
+        val base = Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
+            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "application/zip", "application/x-zip-compressed"))
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        if (!mine) return base
+        val pkgs = ctx.packageManager.queryIntentActivities(base, 0).map { it.activityInfo.packageName }
+        return FILES.firstOrNull { it in pkgs }?.let { Intent(base).setPackage(it) }
+    }
+}
