@@ -4,10 +4,10 @@
 
 ## 쓰는 법
 1. 앱을 켜고 **[사진 보내기]** → 사진 여러 장(또는 ZIP)을 고르세요. 갤러리에서 [공유] → [AI 번역 ZIP] 해도 돼요.
-2. **[ZIP 받기]** 로 원하는 곳에 저장하거나, [AI 앱으로 바로 보내기] 로 ChatGPT·Gemini·Claude 같은 AI 앱에 보내고 "안에 든 지시서대로 해 줘" (복사돼요).
+2. **[ZIP 받기]** 로 원하는 곳에 저장한 뒤, ChatGPT·Gemini·Claude 같은 AI 앱에 올리고 "안에 든 지시서대로 해 줘" 라고 하세요.
 
 - 쪽 순서는 파일 이름 순(1, 2, … 10). ZIP 안: `p001.jpg …`, `PROMPT_번역지시서.txt`, `manifest.json`.
 - ZIP 이름에 번역 코드(예 `0003[AITZ]`)가 붙고, 지시서가 AI 에게 「한국어 제목 + 코드.zip」 으로 돌려 달라고 해요.
 
 ## 설치
-GitHub Actions 의 빌드 결과(Artifacts)에서 `ai-translate-zip-….apk` 를 받아 설치하세요. 안드로이드 10 이상.
+저장소의 **Releases** 에서 `ai-translate-zip-….apk` 를 받아 설치하세요. 안드로이드 10 이상.

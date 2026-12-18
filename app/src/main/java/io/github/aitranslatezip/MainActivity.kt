@@ -1,8 +1,5 @@
 package io.github.aitranslatezip
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -23,7 +20,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,7 +123,6 @@ private fun Main(shared: List<Uri>, onSharedTaken: () -> Unit) {
                 Button(onClick = { save.launch(m.zip.name) }, modifier = Modifier.fillMaxWidth().height(64.dp)) {
                     Text("ZIP 받기", style = MaterialTheme.typography.titleLarge)
                 }
-                OutlinedButton(onClick = { send(ctx, m) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("AI 앱으로 바로 보내기") }
                 TextButton(onClick = { made = null }, modifier = Modifier.padding(top = 10.dp)) { Text("다른 사진 보내기") }
             }
             else -> Button(onClick = { pick.launch(arrayOf("image/*", "application/zip")) }, modifier = Modifier.fillMaxWidth().height(64.dp)) {
@@ -139,14 +133,3 @@ private fun Main(shared: List<Uri>, onSharedTaken: () -> Unit) {
 }
 
 private fun size(n: Long) = if (n >= 1L shl 20) "%.1fMB".format(n / (1L shl 20).toDouble()) else "${n / 1024}KB"
-
-/** AI 앱으로 공유 + "지시서대로 해 줘" 를 클립보드에 */
-private fun send(ctx: Context, m: Zipper.Made) {
-    val text = "안에 든 지시서(PROMPT_번역지시서.txt)대로 해 줘."
-    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("지시", text))
-    Toast.makeText(ctx, "「$text」 를 복사했어요 — AI 앱에서 붙여넣으세요", Toast.LENGTH_LONG).show()
-    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", m.zip)
-    val i = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TEXT, text)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    ctx.startActivity(Intent.createChooser(i, "AI 앱 고르기"))
-}
