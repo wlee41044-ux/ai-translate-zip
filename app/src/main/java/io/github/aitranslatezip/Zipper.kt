@@ -83,17 +83,18 @@ object Zipper {
         return try { run(Charsets.UTF_8) } catch (e: IllegalArgumentException) { run(Charset.forName("MS949")) }
     }
 
-    suspend fun make(ctx: Context, uris: List<Uri>, onProgress: (String) -> Unit): Made = withContext(Dispatchers.IO) {
+    /** [title] 정해 두면 그걸로 (앨범 이름), [keepOrder] 면 고른 순서 그대로 (아니면 파일 이름 순) */
+    suspend fun make(ctx: Context, uris: List<Uri>, title: String? = null, keepOrder: Boolean = false, onProgress: (String) -> Unit): Made = withContext(Dispatchers.IO) {
         val work = File(ctx.cacheDir, "work").apply { deleteRecursively(); mkdirs() }
         val outDir = File(ctx.cacheDir, "out").apply { deleteRecursively(); mkdirs() }
         try {
             val items = mutableListOf<Pair<String, File>>()
-            var title: String? = null
+            var zipTitle: String? = null
             for ((i, uri) in uris.withIndex()) {
                 onProgress("사진 읽는 중… (${i + 1}/${uris.size})")
                 val n = name(ctx, uri)
                 if (isZip(ctx, uri)) {
-                    if (title == null) title = n.substringBeforeLast('.')
+                    if (zipTitle == null) zipTitle = n.substringBeforeLast('.')
                     items += unzip(ctx, uri, n.substringBeforeLast('.'), work)
                 } else {
                     val f = File(work, "in$i")
@@ -103,9 +104,9 @@ object Zipper {
             }
             if (items.isEmpty()) throw IOException("사진이 없어요")
             // 쪽 순서 = 파일 이름 순 (2 가 10 보다 앞)
-            val sorted = items.sortedWith { a, b -> AiZip.natural.compare(a.first, b.first) }
+            val sorted = if (keepOrder) items else items.sortedWith { a, b -> AiZip.natural.compare(a.first, b.first) }
             val code = nextCode(ctx)
-            val t = title ?: ("만화 " + java.text.SimpleDateFormat("M월 d일 HH시mm분", java.util.Locale.KOREA).format(java.util.Date()))
+            val t = title?.takeIf { it.isNotBlank() } ?: zipTitle ?: ("만화 " + java.text.SimpleDateFormat("M월 d일 HH시mm분", java.util.Locale.KOREA).format(java.util.Date()))
             val zip = File(outDir, AiZip.zipName(t, 1, 1, code))
             val names = linkedMapOf<String, Long>()
             val crcs = linkedMapOf<String, Long>()
