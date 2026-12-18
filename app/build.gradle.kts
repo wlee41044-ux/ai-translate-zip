@@ -1,6 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// AI 번역 ZIP: 사진을 골라 번역용 ZIP(지시서 포함)·이미지 시트를 만들고, 돌려받은 번역본을 쪽마다 되돌려 저장
+// AI 번역 ZIP: 사진을 골라 번역용 ZIP(지시서 포함) 하나 만들기
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -72,6 +72,5 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
-    implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.android)
 }

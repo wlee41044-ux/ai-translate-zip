@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- 만든 ZIP·시트, 번역본 묶음 -->
-    <files-path name="books" path="books/" />
-    <cache-path name="share" path="share/" />
+    <!-- 만든 번역용 ZIP (AI 앱으로 보내기) -->
+    <cache-path name="out" path="out/" />
 </paths>
