@@ -45,6 +45,21 @@ jobs:
             echo "VERSION_NAME=0.1.${{ github.run_number }}-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           fi
 
+      # 서명 키는 GitHub Secrets 에만 있음 (저장소에 올리지 않음)
+      - name: 서명 키 준비
+        env:
+          KS_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [[ -z "$KS_B64" || -z "$KS_PASS" ]]; then
+            echo "::error::GitHub Secrets 에 SIGNING_KEYSTORE_B64 / SIGNING_PASSWORD 가 없음 (Settings → Secrets and variables → Actions)"
+            exit 1
+          fi
+          echo "$KS_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "::add-mask::$KS_PASS"
+          echo "SIGNING_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+
       - name: 테스트 + APK 빌드
         run: |
           chmod +x gradlew

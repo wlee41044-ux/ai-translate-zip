@@ -23,21 +23,23 @@ android {
         versionName = ciVersionName
     }
 
+    // 서명 키는 저장소에 두지 않는다. CI 가 GitHub Secrets(SIGNING_KEYSTORE_B64, SIGNING_PASSWORD)에서
+    // 키 파일을 풀어 SIGNING_KEYSTORE 경로로 넘긴다. 키가 없으면(내 컴퓨터 빌드) 기본 디버그 키로 서명.
+    val ksPath = System.getenv("SIGNING_KEYSTORE")
     signingConfigs {
-        create("shared") {
+        if (ksPath != null) create("release") {
             // 바꾸지 말 것 (서명이 다르면 업데이트 설치가 안 됨)
-            storeFile = rootProject.file("keystore/ai-translate-zip.jks")
-            storePassword = "arcadownloader"
-            keyAlias = "arca"
-            keyPassword = "arcadownloader"
+            storeFile = file(ksPath)
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "aitz"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
         }
     }
 
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("shared") }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = if (ksPath != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 

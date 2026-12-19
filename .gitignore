@@ -6,3 +6,7 @@ local.properties
 .DS_Store
 captures/
 .kotlin/
+
+# 서명 키는 저장소에 올리지 않음
+*.jks
+*.keystore
