@@ -30,6 +30,10 @@
   summary { cursor:pointer; }
   [hidden] { display:none !important; }
   input[type=file] { display:none; }
+  .sheet { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; z-index:9; }
+  .sheetBox { width:100%; max-width:520px; background:var(--card); border-radius:22px 22px 0 0; padding:22px 20px calc(20px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:12px; }
+  .sheetBox b { font-size:18px; margin-bottom:4px; }
+  .big.alt { background:var(--line); color:var(--ink); }
 </style>
 </head>
 <body>
@@ -39,8 +43,10 @@
 
   <div class="center">
     <section id="pick">
-      <label class="big" for="file">사진 가져오기</label>
-      <input id="file" type="file" multiple accept="image/*,.zip,application/zip">
+      <button class="big" id="pickBtn" type="button">사진 가져오기</button>
+      <!-- 사진만 받으면 폰이 사진 선택기(갤러리)를 바로 엶. 사진+ZIP 을 한 칸에 받으면 "카메라/파일" 고르기 창이 떠서 둘로 나눔 -->
+      <input id="gallery" type="file" multiple accept="image/*">
+      <input id="files" type="file" multiple accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream">
     </section>
 
     <section id="busy" hidden>
@@ -59,9 +65,18 @@
     <div class="msg err" id="err" role="alert"></div>
   </div>
 
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheetBox" role="dialog" aria-label="어디서 가져올까요?">
+      <b>어디서 가져올까요?</b>
+      <button class="big" id="useGallery" type="button">갤러리 (사진)</button>
+      <button class="big alt" id="useFiles" type="button">내 파일 (ZIP)</button>
+      <button class="ghost" id="cancel" type="button">닫기</button>
+    </div>
+  </div>
+
   <details>
     <summary>도움말</summary>
-    사진(여러 장)이나 사진이 든 ZIP 을 고를 수 있어요. 쪽 순서는 파일 이름 순(2 가 10 보다 앞)이에요.<br>
+    [갤러리] 로 사진 여러 장을, [내 파일] 로 사진이 든 ZIP 을 고를 수 있어요. 쪽 순서는 파일 이름 순(2 가 10 보다 앞)이에요.<br>
     고른 사진은 이 기기 안에서만 처리되고 어디에도 올라가지 않아요.<br>
     번역 코드는 이 브라우저에서 만든 순서대로 0001, 0002 … 로 붙어요.
   </details>
@@ -273,13 +288,18 @@ async function make(fileList) {
   } catch (e) {
     show("pick");
     $("err").textContent = (e && e.message) || "만들지 못했어요";
-  } finally {
-    $("file").value = "";
   }
 }
 
-$("file").addEventListener("change", e => make(e.target.files));
-$("again").addEventListener("click", () => { $("err").textContent = ""; show("pick"); $("file").click(); });
+const openSheet = () => { $("err").textContent = ""; $("sheet").hidden = false; };
+const closeSheet = () => { $("sheet").hidden = true; };
+$("pickBtn").addEventListener("click", openSheet);
+$("cancel").addEventListener("click", closeSheet);
+$("sheet").addEventListener("click", e => { if (e.target === $("sheet")) closeSheet(); });
+$("useGallery").addEventListener("click", () => { closeSheet(); $("gallery").click(); });
+$("useFiles").addEventListener("click", () => { closeSheet(); $("files").click(); });
+for (const id of ["gallery", "files"]) $(id).addEventListener("change", e => { const fl = e.target.files; make(fl).finally(() => { e.target.value = ""; }); });
+$("again").addEventListener("click", () => { show("pick"); openSheet(); });
 </script>
 </body>
 </html>
