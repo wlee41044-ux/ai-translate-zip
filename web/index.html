@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 번역 ZIP</title>
+<meta name="description" content="만화 사진을 골라 번역 지시서가 든 ZIP 하나로 만들어 줘요. 설치 없이 브라우저에서.">
+<style>
+  :root { --bg:#f6f6f9; --card:#fff; --ink:#1b1b22; --sub:#6b6b78; --pri:#3b5bdb; --pri-ink:#fff; --line:#e3e3ea; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#121216; --card:#1d1d23; --ink:#ececf2; --sub:#a0a0ad; --pri:#7c93f0; --pri-ink:#0d0d12; --line:#2c2c35; }
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
+  main { max-width:520px; margin:0 auto; padding:calc(24px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom)); min-height:100dvh; display:flex; flex-direction:column; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--sub); font-size:14px; margin:0 0 24px; line-height:1.5; }
+  .center { flex:1; display:flex; flex-direction:column; justify-content:center; gap:14px; }
+  .big { display:flex; align-items:center; justify-content:center; width:100%; min-height:72px; border:0; border-radius:18px; background:var(--pri); color:var(--pri-ink); font-size:20px; font-weight:700; cursor:pointer; text-decoration:none; }
+  .big:active { transform:scale(.99); }
+  .ghost { display:block; width:100%; min-height:52px; border:1px solid var(--line); border-radius:14px; background:var(--card); color:var(--ink); font-size:16px; cursor:pointer; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:20px; text-align:center; }
+  .card b { display:block; font-size:18px; margin-bottom:6px; }
+  .card span { color:var(--sub); font-size:14px; word-break:break-all; }
+  .msg { text-align:center; color:var(--sub); font-size:15px; min-height:22px; }
+  .err { color:#d6336c; }
+  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--pri); transition:width .15s; }
+  details { margin-top:28px; color:var(--sub); font-size:13px; line-height:1.6; }
+  summary { cursor:pointer; }
+  [hidden] { display:none !important; }
+  input[type=file] { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AI 번역 ZIP</h1>
+  <p class="sub">만화 사진을 고르면 쪽 순서대로 담고 번역 지시서를 넣은 ZIP 하나로 만들어 줘요.<br>그 ZIP 을 AI 앱에 보내면 돼요. 설치는 필요 없어요.</p>
+
+  <div class="center">
+    <section id="pick">
+      <label class="big" for="file">사진 가져오기</label>
+      <input id="file" type="file" multiple accept="image/*,.zip,application/zip">
+    </section>
+
+    <section id="busy" hidden>
+      <div class="msg" id="busyMsg">준비 중…</div>
+      <div class="bar"><i id="barFill"></i></div>
+    </section>
+
+    <section id="done" hidden>
+      <div class="card"><b>ZIP 이 준비됐어요</b><span id="doneInfo"></span></div>
+      <div style="height:14px"></div>
+      <a class="big" id="save" download>ZIP 받기</a>
+      <div style="height:10px"></div>
+      <button class="ghost" id="again" type="button">다른 사진 가져오기</button>
+    </section>
+
+    <div class="msg err" id="err" role="alert"></div>
+  </div>
+
+  <details>
+    <summary>도움말</summary>
+    사진(여러 장)이나 사진이 든 ZIP 을 고를 수 있어요. 쪽 순서는 파일 이름 순(2 가 10 보다 앞)이에요.<br>
+    고른 사진은 이 기기 안에서만 처리되고 어디에도 올라가지 않아요.<br>
+    번역 코드는 이 브라우저에서 만든 순서대로 0001, 0002 … 로 붙어요.
+  </details>
+</main>
+
+<script>
+"use strict";
+// 지시서 본문은 빌드할 때 core 의 AiZip.PROMPT_BODY 로 채워짐 (앱과 같은 지시서)
+const PROMPT_BODY = /*PROMPT_BODY*/"";
+const PROMPT_FILE = "PROMPT_번역지시서.txt";
+const MANIFEST = "manifest.json";
+const IMAGE_EXT = new Set(["jpg","jpeg","png","webp","gif","bmp","avif","heic"]);
+
+const $ = id => document.getElementById(id);
+const show = which => { for (const s of ["pick","busy","done"]) $(s).hidden = s !== which; };
+const pad = (n, w) => String(n).padStart(w, "0");
+const extOf = n => { const i = n.lastIndexOf("."); return i < 0 ? "" : n.slice(i + 1).toLowerCase(); };
+const baseOf = n => n.split(/[\\/]/).pop();
+const noExt = n => { const i = n.lastIndexOf("."); return i <= 0 ? n : n.slice(0, i); };
+
+// ---- AiZip 과 같은 규칙 ----
+const code = n => pad(n, 4) + "[AITZ]";
+function natural(a, b) {
+  const ra = a.toLowerCase().match(/\d+|\D+/g) || [], rb = b.toLowerCase().match(/\d+|\D+/g) || [];
+  for (let i = 0; i < Math.min(ra.length, rb.length); i++) {
+    const x = ra[i], y = rb[i];
+    let c;
+    if (/^\d/.test(x) && /^\d/.test(y)) {
+      const tx = x.replace(/^0+/, ""), ty = y.replace(/^0+/, "");
+      c = tx.length - ty.length || (tx < ty ? -1 : tx > ty ? 1 : 0);
+    } else c = x < y ? -1 : x > y ? 1 : 0;
+    if (c) return c;
+  }
+  return ra.length - rb.length;
+}
+function zipName(title, c) {
+  const t = (title.replace(/[\\/:*?"<>|\n\r\t]/g, " ").trim().slice(0, 40) || "book") + " " + code(c);
+  return t + "_번역용.zip";
+}
+function prompt(title, count, c) {
+  const range = "p001 ~ p" + pad(count, 3);
+  const tag = code(c);
+  const out = "(제목을 한국어로 번역한 것) " + tag + ".zip";
+  const head = "이 ZIP: 만화 「" + title + "」 의 쪽 그림 " + count + "장(" + range + ") · 번역 코드 " + tag + "\n" +
+    "★ 돌려줄 ZIP 파일 이름은 반드시 「제목을 한국어로 번역한 것 + 공백 + " + tag + " + .zip」. 예: 원제가 「猫の一日」 이면 「고양이의 하루 " + tag + ".zip」. 앞자리 0 도 그대로. " +
+    "코드 「" + tag + "」 는 숫자·대괄호·대문자까지 글자 하나 바꾸지 말 것 — 앱이 이 코드로 책을 찾아 자동 적용한다. 파일 이름에 못 쓰는 글자(\\ / : * ? \" < > |)는 빼라.\n" +
+    "(English summary: translate every page of this comic into natural Korean and re-letter it by inpainting and redrawing the art — no pasted boxes — keep file names and image size, return one ZIP. Finish translation.txt BEFORE rendering, then OCR-verify every rendered bubble against it.)\n\n";
+  return head + PROMPT_BODY.split("p001.jpg ~ pNNN.jpg").join(range + " (.jpg 등 원래 확장자 그대로)")
+    .split("- 출력: 완성된 ZIP 딱 1개.").join("- 출력: 완성된 ZIP 딱 1개. 파일 이름은 「" + out + "」. 나눠서 줄 때는 「… " + tag + "_1.zip」, 「… " + tag + "_2.zip」 처럼 코드 뒤에 번호만 붙인다.");
+}
+function nextCode() {
+  let n = 1;
+  try { n = parseInt(localStorage.getItem("aitz-next-code"), 10) || 1; localStorage.setItem("aitz-next-code", String(n + 1)); } catch (e) {}
+  return n;
+}
+
+// ---- 형식 ----
+function sniff(b) {
+  if (b.length >= 3 && b[0] === 0xFF && b[1] === 0xD8) return "jpg";
+  if (b.length >= 4 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return "png";
+  if (b.length >= 3 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "gif";
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45) return "webp";
+  if (b.length >= 2 && b[0] === 0x42 && b[1] === 0x4D) return "bmp";
+  if (b.length >= 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
+    const brand = String.fromCharCode(b[8], b[9], b[10], b[11]);
+    if (brand.startsWith("avi")) return "avif";
+    if (/^(heic|heix|mif1|msf1|hevc)/.test(brand)) return "heic";
+  }
+  return null;
+}
+const isZipBytes = b => b.length >= 4 && b[0] === 0x50 && b[1] === 0x4B && b[2] === 3 && b[3] === 4;
+
+// ---- CRC32 ----
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+// ---- ZIP 읽기 (그림만) ----
+async function inflateRaw(data) {
+  if (typeof DecompressionStream === "undefined") throw new Error("이 브라우저는 압축된 ZIP 을 못 풀어요. 사진을 직접 골라 주세요.");
+  const s = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+async function readZip(buf, onEntry) {
+  const b = new Uint8Array(buf), v = new DataView(buf);
+  let eocd = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("ZIP 파일을 읽을 수 없어요");
+  const count = v.getUint16(eocd + 10, true);
+  let p = v.getUint32(eocd + 16, true);
+  const out = [];
+  const utf8 = new TextDecoder("utf-8", { fatal: true });
+  let cp949 = null; try { cp949 = new TextDecoder("euc-kr"); } catch (e) {}
+  for (let i = 0; i < count; i++) {
+    if (v.getUint32(p, true) !== 0x02014b50) break;
+    const flags = v.getUint16(p + 8, true), method = v.getUint16(p + 10, true);
+    const csize = v.getUint32(p + 20, true);
+    const nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true);
+    const lho = v.getUint32(p + 42, true);
+    const raw = b.subarray(p + 46, p + 46 + nlen);
+    let name;
+    if (flags & 0x800) name = new TextDecoder().decode(raw);
+    else { try { name = utf8.decode(raw); } catch (e) { name = cp949 ? cp949.decode(raw) : new TextDecoder().decode(raw); } }
+    p += 46 + nlen + xlen + clen;
+    const base = baseOf(name);
+    if (name.endsWith("/") || base.startsWith(".") || name.startsWith("__MACOSX") || !IMAGE_EXT.has(extOf(base))) continue;
+    if (flags & 1) throw new Error("암호가 걸린 ZIP 은 못 열어요");
+    const ln = v.getUint16(lho + 26, true), lx = v.getUint16(lho + 28, true);
+    const start = lho + 30 + ln + lx;
+    const comp = b.subarray(start, start + csize);
+    let data;
+    if (method === 0) data = comp.slice();
+    else if (method === 8) data = await inflateRaw(comp);
+    else continue;
+    out.push({ name, data });
+    if (out.length > 3000) throw new Error("파일이 너무 많아요");
+    onEntry && onEntry(out.length);
+  }
+  return out;
+}
+
+// ---- ZIP 쓰기 (저장 방식: 그림은 이미 압축돼 있어 그대로) ----
+function makeZip(files) {
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let off = 0;
+  const now = new Date();
+  const dtime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const ddate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  for (const f of files) {
+    const nm = enc.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, dtime, true); h.setUint16(12, ddate, true); h.setUint32(14, crc, true);
+    h.setUint32(18, sz, true); h.setUint32(22, sz, true); h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+    parts.push(h, nm, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true); c.setUint16(10, 0, true);
+    c.setUint16(12, dtime, true); c.setUint16(14, ddate, true); c.setUint32(16, crc, true);
+    c.setUint32(20, sz, true); c.setUint32(24, sz, true); c.setUint16(28, nm.length, true);
+    c.setUint32(42, off, true);
+    central.push(c, nm);
+    off += 30 + nm.length + sz;
+    if (off > 0xFFFFFFFF) throw new Error("ZIP 이 너무 커요 (4GB 넘음)");
+  }
+  const cdSize = central.reduce((s, x) => s + x.byteLength, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, e], { type: "application/zip" });
+}
+
+// ---- 만들기 ----
+let lastUrl = null;
+function progress(msg, frac) { $("busyMsg").textContent = msg; $("barFill").style.width = Math.round((frac || 0) * 100) + "%"; }
+const tick = () => new Promise(r => setTimeout(r, 0));
+function sizeText(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB"; }
+
+async function make(fileList) {
+  const files = [...fileList];
+  if (!files.length) return;
+  $("err").textContent = "";
+  show("busy");
+  try {
+    const items = [];
+    let zipTitle = null;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      progress("사진 읽는 중… (" + (i + 1) + "/" + files.length + ")", i / files.length * 0.5);
+      await tick();
+      const buf = await f.arrayBuffer();
+      const head = new Uint8Array(buf, 0, Math.min(16, buf.byteLength));
+      if (isZipBytes(head)) {
+        const t = noExt(f.name);
+        if (zipTitle === null) zipTitle = t;
+        const got = await readZip(buf, n => progress("ZIP 푸는 중… " + n + "장", i / files.length * 0.5));
+        for (const g of got) items.push({ name: t + "/" + g.name, data: g.data });
+      } else {
+        const data = new Uint8Array(buf);
+        if (sniff(data) || IMAGE_EXT.has(extOf(f.name))) items.push({ name: f.name, data });
+      }
+    }
+    if (!items.length) throw new Error("사진이 없어요");
+    items.sort((a, b) => natural(a.name, b.name));
+    const c = nextCode();
+    const d = new Date();
+    const title = zipTitle || ("만화 " + (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + pad(d.getHours(), 2) + "시" + pad(d.getMinutes(), 2) + "분");
+    const out = [{ name: PROMPT_FILE, data: new TextEncoder().encode(prompt(title, items.length, c)) }];
+    const pages = {}, crcs = {};
+    for (let i = 0; i < items.length; i++) {
+      if (i % 20 === 0) { progress("ZIP 만드는 중… (" + (i + 1) + "/" + items.length + ")", 0.5 + i / items.length * 0.5); await tick(); }
+      const it = items[i];
+      const ext = sniff(it.data) || (extOf(it.name).length >= 2 && extOf(it.name).length <= 5 ? extOf(it.name) : "jpg");
+      const pn = "p" + pad(i + 1, 3) + "." + ext;
+      pages[pn] = i + 1;
+      crcs[pn] = crc32(it.data);
+      out.push({ name: pn, data: it.data });
+    }
+    const manifest = JSON.stringify({ app: "ai-translate-zip", archive: c, title, pages, crc: crcs });
+    out.push({ name: MANIFEST, data: new TextEncoder().encode(manifest) });
+    progress("마무리 중…", 1); await tick();
+    const blob = makeZip(out);
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl = URL.createObjectURL(blob);
+    const name = zipName(title, c);
+    $("save").href = lastUrl;
+    $("save").download = name;
+    $("doneInfo").textContent = items.length + "쪽 · " + sizeText(blob.size) + " · " + name;
+    show("done");
+  } catch (e) {
+    show("pick");
+    $("err").textContent = (e && e.message) || "만들지 못했어요";
+  } finally {
+    $("file").value = "";
+  }
+}
+
+$("file").addEventListener("change", e => make(e.target.files));
+$("again").addEventListener("click", () => { $("err").textContent = ""; show("pick"); $("file").click(); });
+</script>
+</body>
+</html>

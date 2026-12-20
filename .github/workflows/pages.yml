@@ -1,0 +1,39 @@
+name: Site
+
+# 설치 없이 쓰는 사이트판 (web/index.html) → GitHub Pages
+# 처음 한 번: 저장소 Settings → Pages → Source 를 "GitHub Actions" 로
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "tools/build_web.py"
+      - "core/src/main/kotlin/io/github/aitranslatezip/core/AiZip.kt"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 지시서 넣어 사이트 만들기
+        run: python3 tools/build_web.py dist-web
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-web
+      - id: deploy
+        uses: actions/deploy-pages@v4
