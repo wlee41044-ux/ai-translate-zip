@@ -126,7 +126,7 @@ function prompt(title, count, c) {
   const head = "이 ZIP: 만화 「" + title + "」 의 쪽 그림 " + count + "장(" + range + ") · 번역 코드 " + tag + "\n" +
     "★ 돌려줄 ZIP 파일 이름은 반드시 「제목을 한국어로 번역한 것 + 공백 + " + tag + " + .zip」. 예: 원제가 「猫の一日」 이면 「고양이의 하루 " + tag + ".zip」. 앞자리 0 도 그대로. " +
     "코드 「" + tag + "」 는 숫자·대괄호·대문자까지 글자 하나 바꾸지 말 것 — 앱이 이 코드로 책을 찾아 자동 적용한다. 파일 이름에 못 쓰는 글자(\\ / : * ? \" < > |)는 빼라.\n" +
-    "(English summary: translate every page of this comic into natural Korean and re-letter it by inpainting and redrawing the art — no pasted boxes — keep file names and image size, return one ZIP. Finish translation.txt BEFORE rendering, then OCR-verify every rendered bubble against it.)\n\n";
+    "(English summary: the target language is ALWAYS Korean — never English — whatever the source language (Japanese, Chinese, English, Russian, Thai…). Translate every page of this comic into natural Korean and re-letter it by inpainting and redrawing the art — no pasted boxes — keep file names and image size, return one ZIP. Finish translation.txt BEFORE rendering, then OCR-verify every rendered bubble against it.)\n\n";
   return head + PROMPT_BODY.split("p001.jpg ~ pNNN.jpg").join(range + " (.jpg 등 원래 확장자 그대로)")
     .split("- 출력: 완성된 ZIP 딱 1개.").join("- 출력: 완성된 ZIP 딱 1개. 파일 이름은 「" + out + "」. 나눠서 줄 때는 「… " + tag + "_1.zip」, 「… " + tag + "_2.zip」 처럼 코드 뒤에 번호만 붙인다.");
 }
